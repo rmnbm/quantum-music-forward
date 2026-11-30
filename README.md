@@ -54,6 +54,13 @@ python experiments/<script_name>.py
 Generated figures and audio files are not tracked; rerun the scripts to
 regenerate them.
 
+Launch the interactive demo (choose a circuit and a noise model, compare the
+distributions and listen to the ideal and noisy melodies):
+
+```bash
+streamlit run app/streamlit_app.py
+```
+
 ## Repository layout
 
 ```
