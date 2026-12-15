@@ -51,6 +51,13 @@ and `audio/`. Run them from the repository root, for example:
 python experiments/<script_name>.py
 ```
 
+Regenerate the audio files (ideal vs noisy melodies, and noise sweeps played
+as melodies and as chords) in `audio/`:
+
+```bash
+python scripts/make_audio.py
+```
+
 Generated figures and audio files are not tracked; rerun the scripts to
 regenerate them.
 
