@@ -1,13 +1,17 @@
 """Tests for the audio synthesis functions. Run with: pytest"""
 
 import numpy as np
+import pytest
 from scipy.io import wavfile
 
 from quantum_music.audio import (
     NOTE_FREQS,
     apply_envelope,
+    join_segments,
+    probs_to_chord,
     samples_to_audio,
     save_wav,
+    silence,
     synth_note,
 )
 from quantum_music.circuits import NOTES
@@ -88,6 +92,59 @@ def test_every_note_name_has_a_frequency():
     for mapping in NOTES.values():
         for name in mapping.values():
             assert name in NOTE_FREQS
+
+
+# --- silence and join_segments ---
+
+
+def test_silence_is_zeros_of_expected_length():
+    x = silence(0.5, sr=SR)
+    assert len(x) == 4000
+    assert not x.any()
+
+
+def test_join_segments_puts_gaps_only_between_segments():
+    a, b = np.ones(100), 2 * np.ones(50)
+    x = join_segments([a, b], gap=0.01, sr=SR)  # gap = 80 samples
+    assert len(x) == 100 + 80 + 50
+    assert np.array_equal(x[:100], a)
+    assert not x[100:180].any()
+    assert np.array_equal(x[180:], b)
+
+
+def test_join_segments_of_nothing_is_empty():
+    assert len(join_segments([], sr=SR)) == 0
+
+
+# --- probs_to_chord ---
+
+
+def _peak_freqs(x, k):
+    """The k loudest frequencies of x, rounded to the nearest Hz."""
+    spectrum = np.abs(np.fft.rfft(x))
+    freqs = np.fft.rfftfreq(len(x), 1 / SR)
+    return sorted(round(f) for f in freqs[np.argsort(spectrum)[-k:]])
+
+
+def test_chord_of_ideal_bell_plays_do_and_fa():
+    x = probs_to_chord({"00": 0.5, "01": 0.0, "10": 0.0, "11": 0.5}, duration=1.0, sr=SR)
+    assert _peak_freqs(x, 2) == [round(NOTE_FREQS["Do"]), round(NOTE_FREQS["Fa"])]
+
+
+def test_chord_note_loudness_follows_probability():
+    x = probs_to_chord({"0": 0.8, "1": 0.2}, duration=1.0, sr=SR)
+    spectrum = np.abs(np.fft.rfft(x))
+    do = spectrum[round(NOTE_FREQS["Do"])]  # 1 Hz bins for a 1 s signal
+    re = spectrum[round(NOTE_FREQS["Ré"])]
+    assert do / re == pytest.approx(4, rel=0.05)
+
+
+def test_chord_stays_within_amplitude_and_is_click_free():
+    uniform = {"00": 0.25, "01": 0.25, "10": 0.25, "11": 0.25}
+    x = probs_to_chord(uniform, duration=1.0, sr=SR, amplitude=0.5)
+    assert len(x) == SR
+    assert np.abs(x).max() <= 0.5
+    assert x[0] == 0 and x[-1] == 0
 
 
 # --- save_wav ---

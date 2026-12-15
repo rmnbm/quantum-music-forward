@@ -79,6 +79,55 @@ def samples_to_audio(samples, note_duration=0.25, sr=SAMPLE_RATE):
     return np.concatenate(notes)
 
 
+def silence(duration, sr=SAMPLE_RATE):
+    """Return duration seconds of silence (an array of zeros)."""
+
+    return np.zeros(int(sr * duration))
+
+
+def join_segments(segments, gap=0.4, sr=SAMPLE_RATE):
+    """Join signals one after the other, with gap seconds of silence between them.
+
+    segments : list of 1-D numpy arrays (e.g. one melody per noise strength)
+    gap      : silence between two segments, in seconds (none after the last one)
+    Returns a 1-D numpy array, or an empty array if segments is empty.
+    """
+
+    if len(segments) == 0:
+        return np.zeros(0)
+
+    pause = silence(gap, sr=sr)
+    parts = []
+    for i, segment in enumerate(segments):
+        if i > 0:
+            parts.append(pause)
+        parts.append(np.asarray(segment, dtype=float))
+    return np.concatenate(parts)
+
+
+def probs_to_chord(probs, duration=1.5, sr=SAMPLE_RATE, amplitude=0.5):
+    """Play a whole distribution at once: one chord, each note as loud as its probability.
+
+    probs     : {bitstring: probability}, e.g. exact_probabilities(build_bell())
+    duration  : length of the chord in seconds
+    amplitude : peak value of the chord, between 0 and 1
+    Where samples_to_audio plays the random outcomes one by one, the chord plays the
+    distribution itself, without shot noise: an ideal Bell state gives Do + Fa, and
+    noise makes Ré and Mi fade in.
+    Since the probabilities sum to 1, the peak stays below amplitude.
+    Returns a 1-D numpy array of length int(sr * duration).
+    """
+
+    n = int(sr * duration)
+    t = np.arange(n) / sr
+    chord = np.zeros(n)
+    for bits, p in probs.items():
+        if p > 0:
+            freq = NOTE_FREQS[NOTES[len(bits)][bits]]
+            chord += p * np.sin(2 * np.pi * freq * t)
+    return apply_envelope(amplitude * chord, sr=sr)
+
+
 def save_wav(signal, path, sr=SAMPLE_RATE):
     """Write a signal to a 16-bit WAV file.
 
